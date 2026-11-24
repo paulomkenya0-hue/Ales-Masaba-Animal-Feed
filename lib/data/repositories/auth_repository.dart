@@ -1,7 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import '../database/database_helper.dart';
 import '../models/user_model.dart';
 import '../../core/services/firebase_service.dart';
@@ -36,8 +36,10 @@ class AuthRepository {
     // na password inalingana, tunaijaribu "bootstrap" kuwa Super Admin
     // halisi wa Firebase - hii inafanyika mara moja tu, kwa akaunti ya
     // kwanza pekee.
-    final bootstrapped = await _tryBootstrapLocalAdmin(cleanUsername, password);
-    if (bootstrapped != null) return bootstrapped;
+    if (!kIsWeb) {
+      final bootstrapped = await _tryBootstrapLocalAdmin(cleanUsername, password);
+      if (bootstrapped != null) return bootstrapped;
+    }
 
     try {
       // 1) Jaribu Firebase Auth (Online)
@@ -57,20 +59,21 @@ class AuthRepository {
         throw Exception('Akaunti hii imezimwa. Wasiliana na Msimamizi Mkuu.');
       }
 
+      if (kIsWeb) return UserModel.fromFirestore(uid, data);
       final user = UserModel.fromFirestore(uid, data, passwordHash: _hash(password));
 
       // Sasisha cache ya ndani kwa ajili ya Offline Login ijayo
       final localId = await _cacheUserLocally(user);
       return user.copyWith(id: localId);
     } on FirebaseAuthException catch (e) {
-      if (_isNetworkError(e)) {
+      if (!kIsWeb && _isNetworkError(e)) {
         // 2) Hakuna intaneti - jaribu Offline Login kwa kutumia cache ya ndani
         return await _offlineLogin(cleanUsername, password);
       }
       throw Exception(_mapFirebaseError(e));
     } catch (e) {
-      if (e.toString().contains('SocketException') ||
-          e.toString().contains('network')) {
+      if (!kIsWeb && (e.toString().contains('SocketException') ||
+          e.toString().contains('network'))) {
         return await _offlineLogin(cleanUsername, password);
       }
       rethrow;

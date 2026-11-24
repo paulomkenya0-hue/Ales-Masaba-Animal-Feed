@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -15,10 +16,12 @@ import 'presentation/providers/customer_provider.dart';
 import 'presentation/screens/splash/splash_screen.dart';
 
 void main() {
+  late final Zone appZone;
   runZonedGuarded(() async {
+    appZone = Zone.current;
     WidgetsFlutterBinding.ensureInitialized();
     FlutterError.onError = (details) {
-      Zone.current.handleUncaughtError(details.exception, details.stack!);
+      Zone.current.handleUncaughtError(details.exception, details.stack ?? StackTrace.empty);
     };
     await initializeDateFormatting('sw');
 
@@ -28,12 +31,13 @@ void main() {
     try {
       await FirebaseService.initialize();
     } catch (e) {
+      if (kIsWeb) rethrow;
       debugPrint('Firebase init error (itaendelea Offline): $e');
     }
 
     runApp(const AlesMasabaApp());
   }, (error, stackTrace) {
-    runApp(MaterialApp(
+    appZone.run(() => runApp(MaterialApp(
       home: Scaffold(
         backgroundColor: Colors.white,
         body: Center(
@@ -48,7 +52,7 @@ void main() {
           ),
         ),
       ),
-    ));
+    )));
   });
 }
 

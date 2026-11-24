@@ -1,10 +1,10 @@
-import 'dart:io';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:intl/intl.dart';
 import '../../data/models/sale_model.dart';
+import 'date_util.dart';
+import 'file_saver.dart';
 
 /// Taarifa za biashara zinazoonekana juu ya risiti
 class BusinessInfo {
@@ -21,12 +21,12 @@ class BusinessInfo {
 }
 
 /// ReceiptGenerator - Hutengeneza risiti ya kitaalamu (PDF) kutoka kwenye SaleModel:
-/// jina la biashara, namba ya risiti, tarehe na saa, muuzaji, mteja, bidhaa zote
-/// (kiasi, bei, jumla), jumla kuu, kilicholipwa, salio/chenji na njia ya malipo.
-/// Inatumika kwa: Print, Share PDF, Save PDF.
+/// jina la biashara, namba ya risiti, tarehe na saa (Tanzania time), muuzaji, mteja,
+/// bidhaa zote (jina, kiasi, kipimo, bei, jumla ya mstari), jumla kuu,
+/// kiasi kilicholipwa wakati wa mauzo (checkout), jumla iliyolipwa hadi sasa,
+/// na salio la sasa (deni lililobaki au IMELIPWA KAMILI).
 class ReceiptGenerator {
   static final _currencyFmt = NumberFormat.currency(locale: 'sw', symbol: 'TZS ', decimalDigits: 0);
-  static final _dateFmt = DateFormat('dd/MM/yyyy HH:mm');
 
   static String _qty(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
 
@@ -35,16 +35,16 @@ class ReceiptGenerator {
   static Future<pw.Document> buildReceipt(SaleModel sale, {BusinessInfo business = const BusinessInfo()}) async {
     final doc = pw.Document();
     pw.MemoryImage? logo;
+
     if (business.logoPath != null && business.logoPath!.isNotEmpty) {
-      final file = File(business.logoPath!);
-      if (await file.exists()) {
-        logo = pw.MemoryImage(await file.readAsBytes());
+      final logoBytes = await platformLoadFileBytes(business.logoPath!);
+      if (logoBytes != null) {
+        logo = pw.MemoryImage(logoBytes);
       }
     }
 
-    final bold = pw.TextStyle(fontWeight: pw.FontWeight.bold);
     const small = pw.TextStyle(fontSize: 10);
-    final when = DateTime.tryParse(sale.saleDate);
+    final tzFormattedDate = DateUtil.formatTanzania(sale.saleDate);
 
     doc.addPage(
       pw.MultiPage(
@@ -59,10 +59,12 @@ class ReceiptGenerator {
                   pw.SizedBox(height: 6),
                 ],
                 pw.Text(business.name, style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
-                if (business.address != null && business.address!.isNotEmpty) pw.Text(business.address!, style: small),
-                if (business.phone != null && business.phone!.isNotEmpty) pw.Text('Simu: ${business.phone}', style: small),
+                if (business.address != null && business.address!.isNotEmpty)
+                  pw.Text(business.address!, style: small),
+                if (business.phone != null && business.phone!.isNotEmpty)
+                  pw.Text('Simu: ${business.phone}', style: small),
                 pw.SizedBox(height: 4),
-                pw.Text('RISITI', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, letterSpacing: 2)),
+                pw.Text('RISITI YA MAUZO', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, letterSpacing: 1.5)),
               ],
             ),
           ),
@@ -71,49 +73,73 @@ class ReceiptGenerator {
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
-              pw.Text('Namba ya Risiti: ${sale.receiptNumber}', style: small),
-              pw.Text(when != null ? _dateFmt.format(when) : sale.saleDate, style: small),
+              pw.Text('Namba ya Risiti: ${sale.receiptNumber}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+              pw.Text('Tarehe: $tzFormattedDate (EAT)', style: small),
             ],
           ),
           if (sale.cashierName != null && sale.cashierName!.isNotEmpty)
             pw.Text('Muuzaji: ${sale.cashierName}', style: small),
-          if (sale.branchName != null && sale.branchName!.isNotEmpty) pw.Text('Tawi: ${sale.branchName}', style: small),
+          if (sale.branchName != null && sale.branchName!.isNotEmpty)
+            pw.Text('Tawi: ${sale.branchName}', style: small),
           if (sale.customerName != null && sale.customerName!.isNotEmpty)
-            pw.Text('Mteja: ${sale.customerName}', style: small),
+            pw.Text('Mteja: ${sale.customerName}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
           pw.SizedBox(height: 10),
-          pw.Table(
-            border: const pw.TableBorder(bottom: pw.BorderSide(width: 0.5)),
-            columnWidths: const {
-              0: pw.FlexColumnWidth(3),
-              1: pw.FlexColumnWidth(1.4),
-              2: pw.FlexColumnWidth(1.6),
-              3: pw.FlexColumnWidth(1.8),
-            },
-            children: [
-              pw.TableRow(
-                decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(width: 0.5))),
-                children: [
-                  _cell('Bidhaa', bold: true),
-                  _cell('Kiasi', bold: true, right: true),
-                  _cell('Bei', bold: true, right: true),
-                  _cell('Jumla', bold: true, right: true),
-                ],
-              ),
-              ...sale.items.map((item) => pw.TableRow(children: [
-                    _cell(item.productName ?? ''),
-                    _cell('${_qty(item.quantity)} ${item.unit ?? ''}'.trim(), right: true),
+
+          // Jedwali la bidhaa zilizonunuliwa
+          if (sale.items.isNotEmpty) ...[
+            pw.Table(
+              border: const pw.TableBorder(bottom: pw.BorderSide(width: 0.5)),
+              columnWidths: const {
+                0: pw.FlexColumnWidth(3.0),
+                1: pw.FlexColumnWidth(1.6),
+                2: pw.FlexColumnWidth(1.6),
+                3: pw.FlexColumnWidth(2.0),
+              },
+              children: [
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(width: 0.5))),
+                  children: [
+                    _cell('Bidhaa', bold: true),
+                    _cell('Kiasi/Kipimo', bold: true, right: true),
+                    _cell('Bei', bold: true, right: true),
+                    _cell('Jumla', bold: true, right: true),
+                  ],
+                ),
+                ...sale.items.map((item) {
+                  final qtyUnit = '${_qty(item.quantity)} ${item.unit ?? ''}'.trim();
+                  return pw.TableRow(children: [
+                    _cell(item.productName ?? 'Bidhaa'),
+                    _cell(qtyUnit.isNotEmpty ? qtyUnit : '—', right: true),
                     _cell(_currencyFmt.format(item.unitPrice), right: true),
                     _cell(_currencyFmt.format(item.subtotal), right: true),
-                  ])),
-            ],
-          ),
+                  ]);
+                }),
+              ],
+            ),
+          ] else ...[
+            pw.Container(
+              padding: const pw.EdgeInsets.symmetric(vertical: 8),
+              alignment: pw.Alignment.center,
+              child: pw.Text(
+                'Maelezo ya bidhaa hayapatikani (kumbukumbu ya zamani)',
+                style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
+              ),
+            ),
+          ],
+
           pw.SizedBox(height: 10),
-          _totalRow('JUMLA KUU', _currencyFmt.format(sale.totalAmount), style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold)),
-          pw.SizedBox(height: 4),
+          _totalRow('JUMLA KUU YA MAUZO', _currencyFmt.format(sale.totalAmount),
+              style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 3),
           _totalRow('Njia ya Malipo', sale.amountPaid > 0 ? sale.paymentMethod : 'Mkopo', style: small),
-          if (sale.paymentReference != null) _totalRow('Namba ya Muamala', sale.paymentReference!, style: small),
-          _totalRow('Kiasi Kilicholipwa', _currencyFmt.format(sale.amountPaid), style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
-          if (sale.changeGiven > 0) _totalRow('Chenji', _currencyFmt.format(sale.changeGiven), style: small),
+          if (sale.paymentReference != null && sale.paymentReference!.isNotEmpty)
+            _totalRow('Namba ya Muamala', sale.paymentReference!, style: small),
+          _totalRow('Kilicholipwa Wakati wa Mauzo', _currencyFmt.format(sale.amountPaidAtCheckout), style: small),
+          _totalRow('Jumla Iliyolipwa Hadi Sasa', _currencyFmt.format(sale.totalPaidToDate),
+              style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+          if (sale.changeGiven > 0)
+            _totalRow('Chenji', _currencyFmt.format(sale.changeGiven), style: small),
+
           if (sale.hasDebt) ...[
             pw.SizedBox(height: 6),
             pw.Container(
@@ -129,10 +155,15 @@ class ReceiptGenerator {
             ),
           ] else ...[
             pw.SizedBox(height: 6),
-            pw.Center(child: pw.Text('IMELIPWA KAMILI', style: bold)),
+            pw.Container(
+              padding: const pw.EdgeInsets.all(6),
+              alignment: pw.Alignment.center,
+              decoration: pw.BoxDecoration(border: pw.Border.all(width: 0.8)),
+              child: pw.Text('IMELIPWA KAMILI', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+            ),
           ],
-          pw.SizedBox(height: 20),
-          pw.Center(child: pw.Text('Asante kwa Kununua Nasi!', style: const pw.TextStyle(fontSize: 11))),
+          pw.SizedBox(height: 18),
+          pw.Center(child: pw.Text('Asante kwa Kununua Nasi!', style: const pw.TextStyle(fontSize: 10))),
         ],
       ),
     );
@@ -157,24 +188,22 @@ class ReceiptGenerator {
         ),
       );
 
-  /// Chapisha risiti moja kwa moja kwenye printer (Bluetooth/USB inayotambuliwa na mfumo)
+  /// Chapisha risiti moja kwa moja kwenye printer (inasaidia Android na Web)
   static Future<void> printReceipt(SaleModel sale, {BusinessInfo business = const BusinessInfo()}) async {
     final doc = await buildReceipt(sale, business: business);
     await Printing.layoutPdf(onLayout: (format) async => doc.save(), name: sale.receiptNumber);
   }
 
-  /// Shiriki PDF kupitia WhatsApp, Email, n.k.
+  /// Shiriki PDF kupitia WhatsApp, barua pepe, au pakua kwenye Chrome
   static Future<void> shareReceipt(SaleModel sale, {BusinessInfo business = const BusinessInfo()}) async {
     final doc = await buildReceipt(sale, business: business);
     await Printing.sharePdf(bytes: await doc.save(), filename: '${sale.receiptNumber}.pdf');
   }
 
-  /// Hifadhi PDF kwenye hifadhi ya simu, inarudisha njia (path) ya faili
+  /// Hifadhi PDF kwenye kifaa (Android) au pakua kwenye kivinjari (Web)
   static Future<String> saveReceipt(SaleModel sale, {BusinessInfo business = const BusinessInfo()}) async {
     final doc = await buildReceipt(sale, business: business);
-    final dir = await getApplicationDocumentsDirectory();
-    final file = File('${dir.path}/${sale.receiptNumber}.pdf');
-    await file.writeAsBytes(await doc.save());
-    return file.path;
+    final bytes = await doc.save();
+    return platformSavePdf(bytes, '${sale.receiptNumber}.pdf');
   }
 }

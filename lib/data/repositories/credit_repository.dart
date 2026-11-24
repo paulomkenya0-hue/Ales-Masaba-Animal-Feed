@@ -21,12 +21,41 @@ class CreditRepository {
   /// Firestore Rules zinamruhusu kuona madeni aliyoyaanzisha yeye tu.
   /// (Hakuna orderBy kwenye seva - tunapanga hapa ili tusihitaji composite index.)
   Future<List<CreditSaleModel>> getActiveCredits({String? createdBy}) async {
-    Query<Map<String, dynamic>> q = _creditSales.where('status', isEqualTo: 'Inadaiwa');
+    return getAllCredits(createdBy: createdBy, status: 'Inadaiwa');
+  }
+
+  /// Madeni yote (Inadaiwa au Imelipwa au yote).
+  Future<List<CreditSaleModel>> getAllCredits({String? createdBy, String? status}) async {
+    Query<Map<String, dynamic>> q = _creditSales;
+    if (status != null) q = q.where('status', isEqualTo: status);
     if (createdBy != null) q = q.where('created_by', isEqualTo: createdBy);
     final snap = await q.get();
     final list = snap.docs.map((d) => CreditSaleModel.fromMap(d.data(), id: d.id)).toList();
     list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return list;
+  }
+
+  /// Hupata madeni yote ya mteja mmoja (yanayodaiwa na yaliyolipwa kamili).
+  Future<List<CreditSaleModel>> getCustomerCredits(String customerId, {String? createdBy}) async {
+    Query<Map<String, dynamic>> q = _creditSales.where('customer_id', isEqualTo: customerId);
+    if (createdBy != null) q = q.where('created_by', isEqualTo: createdBy);
+    final snap = await q.get();
+    final list = snap.docs.map((d) => CreditSaleModel.fromMap(d.data(), id: d.id)).toList();
+    list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
+  }
+
+  /// Hupata kumbukumbu ya deni kwa kutumia kitambulisho cha mauzo (saleId).
+  Future<CreditSaleModel?> getCreditBySaleId(String saleId) async {
+    final doc = await _creditSales.doc(saleId).get();
+    if (doc.exists) {
+      return CreditSaleModel.fromMap(doc.data()!, id: doc.id);
+    }
+    final snap = await _creditSales.where('sale_id', isEqualTo: saleId).limit(1).get();
+    if (snap.docs.isNotEmpty) {
+      return CreditSaleModel.fromMap(snap.docs.first.data(), id: snap.docs.first.id);
+    }
+    return null;
   }
 
   Future<List<PaymentModel>> getPaymentHistory(String creditSaleId) async {
@@ -121,7 +150,7 @@ class CreditRepository {
 
   Future<double> getTotalOutstandingCredit({String? createdBy}) async {
     final credits = await getActiveCredits(createdBy: createdBy);
-    return credits.fold<double>(0, (sum, c) => sum + c.balance);
+    return credits.fold<double>(0, (total, c) => total + c.balance);
   }
 
   /// Wateja wote wenye deni, mkubwa kwanza (jumla ya madeni yao yote).

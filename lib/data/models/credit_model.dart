@@ -1,6 +1,7 @@
 class CreditSaleModel {
   final String? id;
   final String saleId;
+  final String? receiptNumber;
   final String customerId;
   final String? customerName;
   final String? customerPhone;
@@ -13,6 +14,7 @@ class CreditSaleModel {
   CreditSaleModel({
     this.id,
     required this.saleId,
+    this.receiptNumber,
     required this.customerId,
     this.customerName,
     this.customerPhone,
@@ -23,11 +25,41 @@ class CreditSaleModel {
     this.createdBy,
   });
 
-  double get balance => amountOwed - amountPaid;
+  double get balance => (amountOwed - amountPaid).clamp(0, double.infinity).toDouble();
+  bool get isFullyPaid => balance <= 0.0001;
+
+  CreditSaleModel copyWith({
+    String? id,
+    String? saleId,
+    String? receiptNumber,
+    String? customerId,
+    String? customerName,
+    String? customerPhone,
+    double? amountOwed,
+    double? amountPaid,
+    String? status,
+    String? createdAt,
+    String? createdBy,
+  }) {
+    return CreditSaleModel(
+      id: id ?? this.id,
+      saleId: saleId ?? this.saleId,
+      receiptNumber: receiptNumber ?? this.receiptNumber,
+      customerId: customerId ?? this.customerId,
+      customerName: customerName ?? this.customerName,
+      customerPhone: customerPhone ?? this.customerPhone,
+      amountOwed: amountOwed ?? this.amountOwed,
+      amountPaid: amountPaid ?? this.amountPaid,
+      status: status ?? this.status,
+      createdAt: createdAt ?? this.createdAt,
+      createdBy: createdBy ?? this.createdBy,
+    );
+  }
 
   factory CreditSaleModel.fromMap(Map<String, dynamic> map, {String? id}) => CreditSaleModel(
         id: id ?? map['id'] as String?,
         saleId: map['sale_id'] as String,
+        receiptNumber: map['receipt_number'] as String?,
         customerId: map['customer_id'] as String,
         customerName: map['customer_name'] as String?,
         customerPhone: map['customer_phone'] as String?,
@@ -40,6 +72,7 @@ class CreditSaleModel {
 
   Map<String, dynamic> toMap() => {
         'sale_id': saleId,
+        'receipt_number': receiptNumber,
         'customer_id': customerId,
         'customer_name': customerName,
         'customer_phone': customerPhone,

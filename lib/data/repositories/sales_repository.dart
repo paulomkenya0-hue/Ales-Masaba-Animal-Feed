@@ -193,6 +193,7 @@ class SalesRepository {
                   subtotal: i.quantity * i.unitPrice,
                 ))
             .toList(),
+        initialAmountPaid: paid,
         amountPaid: paid,
         paymentReference: paymentReference?.trim().isEmpty ?? true ? null : paymentReference!.trim(),
         changeGiven: change,
@@ -272,6 +273,25 @@ class SalesRepository {
     return SaleModel.fromMap(doc.data()!, id: doc.id);
   }
 
+  /// Hupata historia ya ununuzi wa mteja mmoja.
+  /// Cashier LAZIMA apitishe [userId] ili kufuata Firestore Rules.
+  Future<List<SaleModel>> getCustomerSales(String customerId, {String? userId}) async {
+    Query<Map<String, dynamic>> q = _sales.where('customer_id', isEqualTo: customerId);
+    if (userId != null) q = q.where('user_id', isEqualTo: userId);
+    final snap = await q.get();
+    final list = snap.docs.map((d) => SaleModel.fromMap(d.data(), id: d.id)).toList();
+    list.sort((a, b) => b.saleDate.compareTo(a.saleDate));
+    return list;
+  }
+
+  /// Hupata mauzo ya hivi karibuni (kwa orodha ya Mauzo).
+  Future<List<SaleModel>> getRecentSales({String? userId, int limit = 50}) async {
+    Query<Map<String, dynamic>> q = _sales;
+    if (userId != null) q = q.where('user_id', isEqualTo: userId);
+    final snap = await q.orderBy('sale_date', descending: true).limit(limit).get();
+    return snap.docs.map((d) => SaleModel.fromMap(d.data(), id: d.id)).toList();
+  }
+
   /// Mauzo ndani ya kipindi. Cashier LAZIMA apitishe [userId] (uid yake) -
   /// Firestore Rules hazichuji matokeo, zinakataa swali lote lisilo na kichujio hicho.
   Future<List<SaleModel>> getSalesBetween(DateTime start, DateTime end, {String? userId}) async {
@@ -287,7 +307,7 @@ class SalesRepository {
 
   Future<double> getTotalSales(DateTime start, DateTime end, {String? userId}) async {
     final sales = await getSalesBetween(start, end, userId: userId);
-    return sales.fold<double>(0, (sum, s) => sum + s.totalAmount);
+    return sales.fold<double>(0, (total, s) => total + s.totalAmount);
   }
 
   /// Ripoti ya "Bidhaa Zinazouzwa Zaidi" ndani ya kipindi.

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -29,7 +30,22 @@ class FirebaseService {
   /// Anzisha Firebase mara moja tu wakati app inaanza (kwenye main.dart)
   static Future<void> initialize() async {
     if (_initialized) return;
-    await Firebase.initializeApp();
+    if (kIsWeb) {
+      const options = FirebaseOptions(
+        apiKey: String.fromEnvironment('apiKey'),
+        appId: String.fromEnvironment('appId'),
+        messagingSenderId: String.fromEnvironment('messagingSenderId'),
+        projectId: String.fromEnvironment('projectId'),
+        authDomain: String.fromEnvironment('authDomain'),
+      );
+      if (options.apiKey.isEmpty || options.appId.isEmpty ||
+          options.messagingSenderId.isEmpty || options.projectId.isEmpty) {
+        throw StateError('Firebase Web config is missing. Use --dart-define-from-file.');
+      }
+      await Firebase.initializeApp(options: options);
+    } else {
+      await Firebase.initializeApp();
+    }
 
     // Wezesha Firestore offline persistence - hii ndiyo inayowezesha
     // "Offline + Online Sync": data inasomwa/inaandikwa kwenye cache ya

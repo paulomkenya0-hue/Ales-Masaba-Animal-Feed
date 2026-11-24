@@ -39,8 +39,9 @@ class CustomerProvider extends ChangeNotifier {
 
   Future<String> addCustomer(CustomerModel customer) => _repo.addCustomer(customer);
 
-  Future<double> getBalance(String customerId) => _repo.getCustomerBalance(customerId);
+  Future<double> getBalance(String customerId, {String? createdBy}) =>
+      _repo.getCustomerBalance(customerId, createdBy: createdBy);
 
-  Future<List<CreditSaleModel>> getCreditHistory(String customerId) =>
-      _repo.getCustomerCreditHistory(customerId);
+  Future<List<CreditSaleModel>> getCreditHistory(String customerId, {String? createdBy}) =>
+      _repo.getCustomerCreditHistory(customerId, createdBy: createdBy);
 }

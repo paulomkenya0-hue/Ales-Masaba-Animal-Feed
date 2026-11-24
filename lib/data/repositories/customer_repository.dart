@@ -47,12 +47,14 @@ class CustomerRepository {
     await _customers.doc(customer.id).update(customer.toMap());
   }
 
-  /// Salio la jumla la mkopo la mteja mmoja (madeni yote yaliyopo hai)
-  Future<double> getCustomerBalance(String customerId) async {
-    final snap = await _creditSales
+  /// Salio la jumla la mkopo la mteja mmoja (madeni yote yaliyopo hai).
+  /// Cashier anapitisha [createdBy] ili kufuata Firestore Rules.
+  Future<double> getCustomerBalance(String customerId, {String? createdBy}) async {
+    Query<Map<String, dynamic>> q = _creditSales
         .where('customer_id', isEqualTo: customerId)
-        .where('status', isEqualTo: 'Inadaiwa')
-        .get();
+        .where('status', isEqualTo: 'Inadaiwa');
+    if (createdBy != null) q = q.where('created_by', isEqualTo: createdBy);
+    final snap = await q.get();
     double total = 0;
     for (final d in snap.docs) {
       final owed = (d.data()['amount_owed'] as num).toDouble();
@@ -62,12 +64,14 @@ class CustomerRepository {
     return total;
   }
 
-  /// Historia kamili ya madeni ya mteja mmoja (statement)
-  Future<List<CreditSaleModel>> getCustomerCreditHistory(String customerId) async {
-    final snap = await _creditSales
-        .where('customer_id', isEqualTo: customerId)
-        .orderBy('created_at', descending: true)
-        .get();
-    return snap.docs.map((d) => CreditSaleModel.fromMap(d.data(), id: d.id)).toList();
+  /// Historia kamili ya madeni ya mteja mmoja (statement).
+  /// Cashier anapitisha [createdBy] ili kufuata Firestore Rules.
+  Future<List<CreditSaleModel>> getCustomerCreditHistory(String customerId, {String? createdBy}) async {
+    Query<Map<String, dynamic>> q = _creditSales.where('customer_id', isEqualTo: customerId);
+    if (createdBy != null) q = q.where('created_by', isEqualTo: createdBy);
+    final snap = await q.get();
+    final list = snap.docs.map((d) => CreditSaleModel.fromMap(d.data(), id: d.id)).toList();
+    list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
   }
 }

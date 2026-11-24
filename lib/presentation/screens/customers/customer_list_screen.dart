@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/strings_sw.dart';
 import '../../../data/models/customer_model.dart';
 import '../../providers/customer_provider.dart';
+import '../../providers/auth_provider.dart';
 import 'customer_detail_screen.dart';
 
 /// CustomerListScreen - Orodha ya wateja WOTE (profile moja kwa kila
@@ -80,22 +81,27 @@ class _CustomerListScreenState extends State<CustomerListScreen> {
                               ),
                               title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w600)),
                               subtitle: Text('${c.phone ?? ''} • ${c.customerType}'),
-                              trailing: FutureBuilder<double>(
-                                future: provider.getBalance(c.id!),
-                                builder: (context, snap) {
-                                  final balance = snap.data ?? 0;
-                                  if (!snap.hasData) {
-                                    return const SizedBox(
-                                      width: 16, height: 16,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
-                                    );
-                                  }
-                                  return Text(
-                                    balance > 0 ? _currencyFmt.format(balance) : 'Hana Deni',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: balance > 0 ? AppColors.danger : AppColors.primaryGreen,
-                                    ),
+                              trailing: Consumer<AuthProvider>(
+                                builder: (context, auth, _) {
+                                  final uid = auth.isSuperAdmin ? null : auth.currentUser?.uid;
+                                  return FutureBuilder<double>(
+                                    future: provider.getBalance(c.id!, createdBy: uid),
+                                    builder: (context, snap) {
+                                      final balance = snap.data ?? 0;
+                                      if (!snap.hasData) {
+                                        return const SizedBox(
+                                          width: 16, height: 16,
+                                          child: CircularProgressIndicator(strokeWidth: 2),
+                                        );
+                                      }
+                                      return Text(
+                                        balance > 0 ? _currencyFmt.format(balance) : 'Hana Deni',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          color: balance > 0 ? AppColors.danger : AppColors.primaryGreen,
+                                        ),
+                                      );
+                                    },
                                   );
                                 },
                               ),

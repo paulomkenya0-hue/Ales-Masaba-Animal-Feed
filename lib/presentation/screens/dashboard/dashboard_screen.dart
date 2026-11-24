@@ -7,6 +7,7 @@ import '../../providers/dashboard_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../products/product_list_screen.dart';
 import '../sales/new_sale_screen.dart';
+import '../sales/sales_list_screen.dart';
 import '../credit/credit_list_screen.dart';
 import '../customers/customer_list_screen.dart';
 import '../expenses/expense_screen.dart';
@@ -61,6 +62,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ? SW.dashboard
             : (auth.currentUser?.branchName ?? SW.dashboard)),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.smart_toy_outlined),
+            tooltip: 'Msaidizi',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const AssistantScreen()),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.info_outline),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AboutScreen())),
@@ -280,11 +288,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       spacing: 12,
       runSpacing: 12,
       children: [
+        _actionChip(context, SW.sales, Icons.receipt_long, const SalesListScreen()),
         if (isSuperAdmin)
           _actionChip(context, SW.products, Icons.inventory_2_outlined, const ProductListScreen()),
         if (isSuperAdmin)
           _actionChip(context, 'Historia ya Hifadhi', Icons.swap_vert, const StockMovementsScreen()),
-        _actionChip(context, 'Msaidizi', Icons.smart_toy_outlined, const AssistantScreen()),
         _actionChip(context, SW.customers, Icons.people_alt_outlined, const CustomerListScreen()),
         _actionChip(context, SW.creditList, Icons.credit_score_outlined, const CreditListScreen()),
         if (!isSuperAdmin)

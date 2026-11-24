@@ -3,8 +3,11 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/constants/strings_sw.dart';
+import '../../../core/utils/date_util.dart';
+import '../../../data/models/sale_model.dart';
 import '../../../data/repositories/sales_repository.dart';
 import '../../providers/auth_provider.dart';
+import '../sales/receipt_screen.dart';
 
 /// MySalesReportScreen - Ripoti ya mauzo ya Muuzaji (Cashier) mwenyewe TU.
 /// Kwa mujibu wa Firestore Security Rules, maswali haya yanarudisha mauzo
@@ -27,6 +30,7 @@ class _MySalesReportScreenState extends State<MySalesReportScreen> {
   double _total = 0;
   int _count = 0;
   List<Map<String, dynamic>> _topProducts = [];
+  List<SaleModel> _periodSales = [];
 
   @override
   void initState() {
@@ -51,16 +55,21 @@ class _MySalesReportScreenState extends State<MySalesReportScreen> {
   Future<void> _load() async {
     setState(() => _loading = true);
     final (start, end) = _range();
+    final auth = context.read<AuthProvider>();
+    final userId = auth.isSuperAdmin ? null : auth.currentUser?.uid;
+
     final results = await Future.wait([
-      _repo.getTotalSales(start, end),
-      _repo.getSalesCount(start, end),
-      _repo.getTopSellingProducts(start, end, limit: 5),
+      _repo.getTotalSales(start, end, userId: userId),
+      _repo.getSalesCount(start, end, userId: userId),
+      _repo.getTopSellingProducts(start, end, limit: 5, userId: userId),
+      _repo.getSalesBetween(start, end, userId: userId),
     ]);
     if (!mounted) return;
     setState(() {
       _total = results[0] as double;
       _count = results[1] as int;
       _topProducts = results[2] as List<Map<String, dynamic>>;
+      _periodSales = results[3] as List<SaleModel>;
       _loading = false;
     });
   }
@@ -128,6 +137,38 @@ class _MySalesReportScreenState extends State<MySalesReportScreen> {
                                   trailing: Text(_currencyFmt.format(p['revenue']), style: const TextStyle(fontWeight: FontWeight.bold)),
                                 ),
                               )),
+                        const SizedBox(height: 24),
+                        Text('Miamala ya Mauzo', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 10),
+                        if (_periodSales.isEmpty)
+                          const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text(SW.noSalesInPeriod))
+                        else
+                          ..._periodSales.map((sale) {
+                            final tzTime = DateUtil.formatTanzania(sale.saleDate);
+                            final isPaid = sale.isFullyPaid;
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              child: ListTile(
+                                leading: Icon(
+                                  isPaid ? Icons.check_circle : Icons.schedule,
+                                  color: isPaid ? AppColors.primaryGreen : AppColors.danger,
+                                ),
+                                title: Text(sale.receiptNumber, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                subtitle: Text(
+                                  '${sale.customerName != null ? '${sale.customerName!} • ' : ''}$tzTime\nJumla: ${_currencyFmt.format(sale.totalAmount)} • Baki: ${_currencyFmt.format(sale.balance)}',
+                                ),
+                                isThreeLine: true,
+                                trailing: TextButton.icon(
+                                  icon: const Icon(Icons.receipt_long, size: 16),
+                                  label: const Text('Fungua Risiti'),
+                                  onPressed: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(builder: (_) => ReceiptScreen(sale: sale)),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
                       ],
                     ),
                   ),
