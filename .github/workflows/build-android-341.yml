@@ -1,0 +1,32 @@
+name: Build Android APK with Flutter 3.41
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-android-341.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.0'
+          channel: stable
+      - name: Install Flutter dependencies
+        run: flutter pub get
+      - name: Build release APK
+        run: flutter build apk --release --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ales-Masaba-Android-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
